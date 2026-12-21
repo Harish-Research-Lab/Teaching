@@ -1,12 +1,11 @@
 """Check the flow calculation and first screen before publishing the app."""
 
-from pathlib import Path
 import unittest
+from pathlib import Path
 
 import numpy as np
-from streamlit.testing.v1 import AppTest
-
 from stream_functions import calculate_stream_function, calculate_velocity_field
+from streamlit.testing.v1 import AppTest
 
 
 class FlowVisualizerTests(unittest.TestCase):

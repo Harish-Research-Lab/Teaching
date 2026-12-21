@@ -19,9 +19,13 @@ class PublishTests(unittest.TestCase):
         self.download = self.directory / "sample-1.2.3.zip"
         self.download.write_bytes(b"tested build")
         self.head = "a" * 40
-        self.project = dict(
-            id="sample", name="Sample", kind="source", version="1.2.3", tag="sample-v1.2.3"
-        )
+        self.project = {
+            "id": "sample",
+            "name": "Sample",
+            "kind": "source",
+            "version": "1.2.3",
+            "tag": "sample-v1.2.3",
+        }
         self.ref = None
         self.release = None
         self.assets = []
@@ -45,7 +49,12 @@ class PublishTests(unittest.TestCase):
         elif path == "releases/assets/3" and method == "DELETE":
             self.assets.clear()
         elif path == "releases/7/assets?name=sample-1.2.3.zip" and method == "POST":
-            asset = dict(id=3, name=self.download.name, state="uploaded", size=len(kwargs["asset"]))
+            asset = {
+                "id": 3,
+                "name": self.download.name,
+                "state": "uploaded",
+                "size": len(kwargs["asset"]),
+            }
             asset["digest"] = "sha256:" + hashlib.sha256(kwargs["asset"]).hexdigest()
             self.assets.append(asset)
             return asset

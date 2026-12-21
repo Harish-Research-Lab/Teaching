@@ -3,12 +3,11 @@
 import argparse
 import json
 import os
-from pathlib import Path, PurePosixPath
 import re
 import subprocess
 import sys
 import tomllib
-
+from pathlib import Path, PurePosixPath
 
 REGISTRY = ".github/teaching-projects.json"
 SEMVER = re.compile(r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)")
@@ -97,7 +96,8 @@ def software_changed(root, project, base, head):
     version_path = f"{project['path']}/{project['version_file']}"
     paths = [*input_pathspecs(project), f":(top,literal,exclude){version_path}"]
     result = subprocess.run(
-        ["git", "-C", root, "diff", "--quiet", "--no-ext-diff", base, head, "--", *paths]
+        ["git", "-C", root, "diff", "--quiet", "--no-ext-diff", base, head, "--", *paths],
+        check=False,
     )
     if result.returncode not in (0, 1):
         result.check_returncode()
