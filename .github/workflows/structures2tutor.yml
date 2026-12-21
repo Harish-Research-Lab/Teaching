@@ -1,0 +1,96 @@
+name: Structures 2 Tutor
+
+on:
+  workflow_call:
+    inputs:
+      revision:
+        type: string
+        required: true
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  scope:
+    name: Check which files changed
+    runs-on: ubuntu-latest
+    outputs:
+      tutor: ${{ steps.files.outputs.tutor }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.revision || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - id: files
+        shell: bash
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if [[ ! -f 'Solids and Structures/Structures2Tutor/pyproject.toml' ]]; then
+            echo 'tutor=false' >> "$GITHUB_OUTPUT"
+          elif [[ -z "$BASE" || "$BASE" =~ ^0+$ ]] || ! git cat-file -e "$BASE^{commit}"; then
+            echo 'tutor=true' >> "$GITHUB_OUTPUT"
+          elif git diff --quiet "$BASE" HEAD -- 'Solids and Structures/Structures2Tutor' .github/workflows/structures2tutor.yml .github/workflows/project-releases.yml .github/workflows/publish-project.yml .pre-commit-config.yaml .gitignore LICENSE; then
+            echo 'tutor=false' >> "$GITHUB_OUTPUT"
+          else
+            echo 'tutor=true' >> "$GITHUB_OUTPUT"
+          fi
+
+  verify:
+    name: Verify on ${{ matrix.os }} with Python ${{ matrix.python }}
+    needs: scope
+    if: needs.scope.outputs.tutor == 'true'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-latest, python: "3.11"}
+          - {os: ubuntu-latest, python: "3.14"}
+          - {os: windows-latest, python: "3.13"}
+          - {os: macos-15, python: "3.13"}
+    defaults:
+      run:
+        working-directory: Solids and Structures/Structures2Tutor
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.revision || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Install development and build dependencies
+        run: python -m pip install -r requirements-dev.txt
+      - name: Check style, run tests with coverage and install the wheel in a clean environment
+        run: python tools/check_development.py
+      - name: Audit runtime and build dependencies
+        run: python -m pip_audit --strict -r requirements-build.txt
+      - name: Retain test coverage
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tutor-coverage-${{ matrix.os }}-${{ matrix.python }}
+          path: Solids and Structures/Structures2Tutor/coverage.xml
+          if-no-files-found: warn
+          retention-days: 14
+
+  required:
+    name: Verify tutor matrix
+    if: always()
+    needs: [scope, verify]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify all required jobs completed
+        env:
+          SCOPE: ${{ needs.scope.result }}
+          CHANGED: ${{ needs.scope.outputs.tutor }}
+          VERIFY: ${{ needs.verify.result }}
+        run: |
+          test "$SCOPE" = success
+          if [ "$CHANGED" = false ]; then test "$VERIFY" = skipped; else test "$VERIFY" = success; fi
