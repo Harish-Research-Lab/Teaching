@@ -126,6 +126,6 @@ This tool is particularly useful for:
 - Matplotlib
 - SymPy
 
-## License
+## Licence
 
-[MIT License](LICENSE)
+Vijay N contributed the original flow visualiser under the MIT licence. The lab’s own additions use the [Harish Lab Proprietary Software Licence](../../LICENSE).
