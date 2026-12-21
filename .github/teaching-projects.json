@@ -1,0 +1,27 @@
+{
+  "projects": [
+    {
+      "id": "flow-visualizer",
+      "name": "Flow Visualizer",
+      "path": "Fluids Mechanics/flowVisualizer",
+      "kind": "source",
+      "version_file": "VERSION",
+      "inputs": ["*.py", "requirements.txt"],
+      "exclude_inputs": ["test_*.py"]
+    },
+    {
+      "id": "structures2tutor",
+      "name": "Structures 2 Tutor",
+      "path": "Solids and Structures/Structures2Tutor",
+      "kind": "wheel",
+      "version_file": "pyproject.toml",
+      "wheel_check": "tools/check_development.py",
+      "inputs": [
+        "*.py", "core/**", "web/**", "pyproject.toml", "MANIFEST.in",
+        "requirements.txt", "requirements-build.txt", "*.command", "*.bat", "*.sh", "*.ps1",
+        "packaging/**", "tools/*.py", "tools/*.sh", "tools/*.js"
+      ],
+      "exclude_inputs": ["tools/check_development.py", "**/*.md", "**/tests/**", "**/test_*.py"]
+    }
+  ]
+}

@@ -1,0 +1,80 @@
+name: Build and publish one teaching project
+
+on:
+  workflow_call:
+    inputs:
+      project:
+        description: The checked project description from the release plan
+        required: true
+        type: string
+      head:
+        required: true
+        type: string
+      base:
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build and check the public download
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.head }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Test the project
+        working-directory: ${{ fromJSON(inputs.project).path }}
+        run: |
+          if [[ -f requirements-build.txt ]]; then
+            python -m pip install -r requirements-build.txt
+          else
+            python -m pip install -r requirements.txt
+          fi
+          python -m unittest discover -s tests -v
+      - name: Build the public download
+        env:
+          PROJECT: ${{ fromJSON(inputs.project).id }}
+        run: python .github/scripts/project_assets.py "$PROJECT" --output "$RUNNER_TEMP/release-assets"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-${{ fromJSON(inputs.project).tag }}
+          path: ${{ runner.temp }}/release-assets/
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 7
+
+  publish:
+    name: Publish ${{ fromJSON(inputs.project).name }} ${{ fromJSON(inputs.project).version }}
+    needs: build
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: project-release-${{ fromJSON(inputs.project).tag }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts/publish_release.py
+          sparse-checkout-cone-mode: false
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-${{ fromJSON(inputs.project).tag }}
+          path: ${{ runner.temp }}/release-assets
+      - name: Publish the checked download
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PROJECT: ${{ inputs.project }}
+          RELEASE_SHA: ${{ inputs.head }}
+          BASE_SHA: ${{ inputs.base }}
+        run: python3 -I .github/scripts/publish_release.py "$RUNNER_TEMP/release-assets"

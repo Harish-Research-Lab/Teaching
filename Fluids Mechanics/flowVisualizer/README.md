@@ -86,11 +86,7 @@ This principle is utilized in the "Custom Combination" option in the application
 
 ## Installation
 
-1. Clone this repository:
-```bash
-git clone https://github.com/yourusername/flow-visualizer.git
-cd flow-visualizer
-```
+1. Download the `flow-visualizer-X.Y.Z.zip` asset for the version you need and open the extracted folder in a terminal. If you already have a Teaching checkout, open `Fluids Mechanics/flowVisualizer` in the terminal.
 
 2. Install dependencies:
 ```bash

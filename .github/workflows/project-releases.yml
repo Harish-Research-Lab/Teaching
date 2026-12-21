@@ -1,0 +1,105 @@
+name: Teaching project checks and releases
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      before:
+        description: Base commit of the main-branch update to retry (full SHA)
+        type: string
+        required: true
+      head:
+        description: Tested commit at the end of that same update (full SHA)
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    name: Validate project versions
+    runs-on: ubuntu-latest
+    outputs:
+      packages: ${{ steps.plan.outputs.packages }}
+      tutor: ${{ steps.plan.outputs.tutor }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Test release tooling
+        run: python -m unittest discover -s .github/tests -v
+      - id: plan
+        env:
+          BASE: ${{ inputs.before || github.event.pull_request.base.sha || github.event.before }}
+          HEAD_SHA: ${{ inputs.head || github.sha }}
+        run: |
+          [[ "$BASE" =~ ^[0-9a-f]{40}$ && "$HEAD_SHA" =~ ^[0-9a-f]{40}$ ]]
+          git merge-base --is-ancestor "$HEAD_SHA" "$GITHUB_SHA"
+          if [[ "$BASE" != 0000000000000000000000000000000000000000 ]]; then
+            git merge-base --is-ancestor "$BASE" "$HEAD_SHA"
+          fi
+          projects=$(python .github/scripts/project_releases.py plan --base "$BASE" --head "$HEAD_SHA")
+          {
+            echo "packages=$(jq -c 'map(select(.id != "structures2tutor"))' <<< "$projects")"
+            echo "tutor=$(jq -c '.[] | select(.id == "structures2tutor")' <<< "$projects")"
+          } >> "$GITHUB_OUTPUT"
+          if jq -e 'length == 0' <<< "$projects" >/dev/null; then
+            echo 'No software changes to release.' >> "$GITHUB_STEP_SUMMARY"
+          else
+            {
+              echo '### Project releases'
+              echo
+              jq -r '.[] | "- \(.name) \(.version) (\(.tag))"' <<< "$projects"
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+  tutor:
+    uses: ./.github/workflows/structures2tutor.yml
+    with:
+      revision: ${{ inputs.head || github.sha }}
+
+  tutor-status:
+    name: Tutor checks
+    if: always()
+    needs: tutor
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          RESULT: ${{ needs.tutor.result }}
+        run: test "$RESULT" = success
+
+  packages:
+    name: ${{ matrix.project.name }}
+    needs: plan
+    if: needs.plan.outputs.packages != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        project: ${{ fromJSON(needs.plan.outputs.packages) }}
+    permissions:
+      contents: write
+    uses: ./.github/workflows/publish-project.yml
+    with:
+      project: ${{ toJSON(matrix.project) }}
+      head: ${{ inputs.head || github.sha }}
+      base: ${{ inputs.before || github.event.pull_request.base.sha || github.event.before }}
+
+  tutor-package:
+    name: Structures 2 Tutor
+    needs: [plan, tutor-status]
+    if: needs.plan.outputs.tutor != ''
+    permissions:
+      contents: write
+    uses: ./.github/workflows/publish-project.yml
+    with:
+      project: ${{ needs.plan.outputs.tutor }}
+      head: ${{ inputs.head || github.sha }}
+      base: ${{ inputs.before || github.event.pull_request.base.sha || github.event.before }}
